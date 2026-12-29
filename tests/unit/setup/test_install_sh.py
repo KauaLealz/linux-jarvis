@@ -90,6 +90,20 @@ def test_another_install_root_gets_its_own_exec_start(tmp_path: Path) -> None:
     assert f'venv.conf: ExecStart="{root}/venv/bin/python" -m linux_jarvis.daemon' in eleven
 
 
+@pytest.mark.skipif(not Path("/etc/os-release").exists(), reason="needs an Ubuntu host for step 1")
+def test_fresh_ubuntu_gets_git_curl_uv_and_claude_code_from_the_installer(tmp_path: Path) -> None:
+    """A fresh Ubuntu has none of them; nothing must be installed by hand first."""
+    bare = os.pathsep.join(
+        d for d in os.environ["PATH"].split(os.pathsep) if not any((Path(d) / x).exists() for x in ("uv", "claude"))
+    )
+    found = steps(dry_run(tmp_path, extra_env={"PATH": bare}))
+    assert " git curl" in found[2][1]
+    four = "\n".join(found[4])
+    assert "releases/download/0.12.0/uv-" in four and f"tar -xzf {tmp_path}/home/.local/share/linux-jarvis/bin/" in four
+    five = "\n".join(found[5])
+    assert "curl -fsSL https://claude.ai/install.sh | bash" in five
+
+
 def test_models_land_where_voice_reads_them() -> None:
     """Every required file in audio/models.py sits under a place the installer fills."""
     from linux_jarvis.audio import models

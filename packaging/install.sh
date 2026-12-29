@@ -33,7 +33,8 @@ UNIT_DIR="$CONFIG_HOME/systemd/user"
 AUTOSTART="$CONFIG_HOME/autostart/$SLUG-first-run.desktop"
 
 PYTHON=/usr/bin/python3
-APT_PACKAGES=(python3-gi gir1.2-atspi-2.0 gir1.2-ayatanaappindicator3-0.1 tmux bubblewrap pulseaudio-utils playerctl)
+# git and curl too: a fresh Ubuntu desktop ships neither (step 4 clones, every download uses curl).
+APT_PACKAGES=(python3-gi gir1.2-atspi-2.0 gir1.2-ayatanaappindicator3-0.1 tmux bubblewrap pulseaudio-utils playerctl git curl)
 APPARMOR_PROFILE="/etc/apparmor.d/$SLUG-bwrap"
 CLAUDE_MIN=2.1.327
 ACP_VERSION=0.120.1
@@ -43,15 +44,21 @@ KEY_BASE=/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings
 KEY_TALK="$KEY_BASE/$SLUG-talk/"
 KEY_STOP="$KEY_BASE/$SLUG-stop/"
 
+UV_VERSION=0.12.0
 case "$(uname -m)" in
   x86_64)
     ACP_ASSET=claude-agent-acp-linux-x64.tar.gz
-    ACP_SHA256=2822464cf5d98510b2e46c8dee2586e0947236dc78f5e28d3cd47ea698a2327f ;;
+    ACP_SHA256=2822464cf5d98510b2e46c8dee2586e0947236dc78f5e28d3cd47ea698a2327f
+    UV_ASSET=uv-x86_64-unknown-linux-gnu
+    UV_SHA256=eaf842262aa1c418d8ecc5605f02ee1ebfd369124fa48548e85f9481a47831a9 ;;
   aarch64)
     ACP_ASSET=claude-agent-acp-linux-arm64.tar.gz
-    ACP_SHA256=f6df703241e91656c9283fe3acfed5fcbd9137d419cf3e939e3f500356915972 ;;
-  *) ACP_ASSET=""; ACP_SHA256="" ;;
+    ACP_SHA256=f6df703241e91656c9283fe3acfed5fcbd9137d419cf3e939e3f500356915972
+    UV_ASSET=uv-aarch64-unknown-linux-gnu
+    UV_SHA256=2c5d6e3092cc5223b10ff403880cc75121bf64e84644e7a0c69f643b0d89ac95 ;;
+  *) ACP_ASSET=""; ACP_SHA256=""; UV_ASSET=""; UV_SHA256="" ;;
 esac
+UV_URL="https://github.com/astral-sh/uv/releases/download/$UV_VERSION/$UV_ASSET.tar.gz"
 ACP_URL="https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v$ACP_VERSION/$ACP_ASSET"
 
 # Models (step 8): place | url | sha256 | kind, where place is the path voice reads under
@@ -205,11 +212,9 @@ step1_check() {
     || die "$NAME needs 8 GB of memory (found $((mem_kb / 1024)) MB)." "Use a computer with 8 GB or more."
   [ "$free_kb" -ge $((2 * 1024 * 1024)) ] \
     || die "$NAME needs 2 GB free in $DATA_HOME (found $((free_kb / 1024)) MB)." "Free some space and run this again."
-  for cmd in uv curl sha256sum tar gsettings gnome-extensions systemctl git; do
-    command -v "$cmd" >/dev/null || {
-      [ "$cmd" = uv ] && die "uv is missing." "Install it: curl -LsSf https://astral.sh/uv/install.sh | sh"
-      die "$cmd is missing." "Install it: sudo apt install $cmd"
-    }
+  # Only what every Ubuntu desktop ships; git and curl come in step 2, uv in step 4, Claude Code in step 5.
+  for cmd in sha256sum tar gsettings gnome-extensions systemctl; do
+    command -v "$cmd" >/dev/null || die "$cmd is missing." "Install it: sudo apt install $cmd"
   done
   if [ -z "$VAULT" ]; then
     if ask n "Do you use Vaultwarden or Bitwarden for passwords (installs rbw)?"; then VAULT=1; else VAULT=0; fi
@@ -228,6 +233,7 @@ step2_apt() {
     info "Already installed."
     return 0
   fi
+  run_sudo apt-get update -qq  # a fresh system may have never read the package lists
   run_sudo apt-get install -y "${missing[@]}"
 }
 
@@ -261,6 +267,7 @@ step4_venv() {
   local source
   source=$(git -C "$REPO" remote get-url origin 2>/dev/null || echo "$REPO")
   run mkdir -p "$dir/src" "$BIN"
+  ensure_uv
   if [ -d "$ROOT/src/.git" ]; then
     run git -C "$ROOT/src" fetch --quiet --tags origin
   else
@@ -279,6 +286,20 @@ step4_venv() {
   [ "$DRY" = 1 ] || printf '{"version": "%s", "source": "%s", "installed": %s}\n' "$version" "$source" "$(date +%s)" > "$ROOT/install.json"
 }
 
+ensure_uv() {  # uv on PATH, or the pinned release in $ROOT/bin (checked by its hash)
+  if command -v uv >/dev/null; then
+    info "uv $(uv --version 2>/dev/null | cut -d' ' -f2) at $(command -v uv)"
+    return 0
+  fi
+  [ -n "$UV_ASSET" ] || die "There is no uv for $(uname -m)." "Use an x86_64 or arm64 computer."
+  info "uv is missing: installing uv $UV_VERSION in $ROOT/bin"
+  run mkdir -p "$ROOT/bin"
+  download "$UV_URL" "$ROOT/bin/uv.tar.gz" "$UV_SHA256"
+  run tar -xzf "$ROOT/bin/uv.tar.gz" -C "$ROOT/bin" --strip-components=1 "$UV_ASSET/uv"
+  run rm -f "$ROOT/bin/uv.tar.gz"
+  export PATH="$ROOT/bin:$PATH"
+}
+
 step5_acp() {
   step 5 "Claude connection (ACP adapter $ACP_VERSION)" \
     "Ready-made binary, no Node.js. It uses the Claude Code you already have ($CLAUDE_MIN or newer)."
@@ -286,11 +307,28 @@ step5_acp() {
   local claude version
   claude=$(command -v claude || true)
   [ -z "$claude" ] && [ -x "$HOME/.local/bin/claude" ] && claude="$HOME/.local/bin/claude"
-  [ -n "$claude" ] || die "Claude Code was not found." "Install it (curl -fsSL https://claude.ai/install.sh | bash), sign in, and run this again."
-  version=$("$claude" --version 2>/dev/null | grep -oE '[0-9]+(\.[0-9]+)+' | head -n1)
+  if [ -z "$claude" ]; then
+    info "Claude Code is missing: installing it with Anthropic's installer (claude.ai/install.sh)."
+    show "curl -fsSL https://claude.ai/install.sh | bash"
+    if [ "$DRY" = 1 ]; then
+      claude="$HOME/.local/bin/claude"
+    else
+      curl -fsSL https://claude.ai/install.sh | bash \
+        || die "Claude Code could not be installed." "Check the internet connection and run this again."
+      claude=$(command -v claude || echo "$HOME/.local/bin/claude")
+      [ -x "$claude" ] || die "Claude Code was not found after its installer." "Run: curl -fsSL https://claude.ai/install.sh | bash"
+    fi
+  fi
+  version=$("$claude" --version 2>/dev/null | grep -oE '[0-9]+(\.[0-9]+)+' | head -n1 || true)
+  [ "$DRY" = 1 ] && version=${version:-$CLAUDE_MIN}  # --dry-run installs nothing to ask
   version_ge "${version:-0}" "$CLAUDE_MIN" \
     || die "Claude Code ${version:-?} is older than $CLAUDE_MIN." "Update it: claude update"
   info "Claude Code $version at $claude"
+  # The daemon uses your Claude plan: sign in now when Claude Code is not signed in.
+  if [ "$DRY" = 0 ] && ! "$claude" auth status 2>/dev/null | grep -q '"loggedIn": true'; then
+    info "Claude Code is not signed in: a browser opens to sign in with your Claude account."
+    "$claude" auth login || die "Claude Code is not signed in." "Run: claude auth login, then run this again."
+  fi
   local tmp="$DATA/acp/$ACP_ASSET"
   if [ -x "$DATA/acp/claude-agent-acp" ] && [ "$("$DATA/acp/claude-agent-acp" --version 2>/dev/null)" = "$ACP_VERSION" ]; then
     info "Adapter $ACP_VERSION already installed."

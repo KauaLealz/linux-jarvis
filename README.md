@@ -48,9 +48,18 @@ written but has not run. KDE and other desktops are not supported in 1.0.
 
 ## Install
 
+On a fresh Ubuntu 24.04 or 26.04 desktop, one line (it needs only `wget` and `bash`,
+which Ubuntu ships):
+
 ```sh
-git clone <repository URL> linux-jarvis
-cd linux-jarvis
+wget -qO- https://raw.githubusercontent.com/KauaLealz/linux-jarvis/main/packaging/get.sh | bash
+```
+
+Nothing has to be installed first: the installer brings git, curl, tmux, bubblewrap and
+the other system packages, uv, and Claude Code (then opens the Claude sign-in if you are
+not signed in). From a checkout it is the same installer:
+
+```sh
 packaging/install.sh --dry-run     # every step and command, nothing changed
 packaging/install.sh               # install
 ```

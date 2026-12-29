@@ -287,10 +287,12 @@ class Updater:
             tar.extractall(dest / "src", filter="data")
         archive.unlink()
         venv = dest / "venv"
+        # The installer drops its own uv in <root>/bin when the computer had none.
+        uv = "uv" if shutil.which("uv") else str(self.layout.root / "bin/uv")
         for cmd, env in (
-            (["uv", "venv", "--system-site-packages", "--python", PYTHON, str(venv)], None),
+            ([uv, "venv", "--system-site-packages", "--python", PYTHON, str(venv)], None),
             (
-                ["uv", "sync", "--frozen", "--no-dev", "--no-editable", "--project", str(dest / "src")],
+                [uv, "sync", "--frozen", "--no-dev", "--no-editable", "--project", str(dest / "src")],
                 {"UV_PROJECT_ENVIRONMENT": str(venv)},
             ),
             ([str(venv / "bin/python"), "-c", "import linux_jarvis.daemon"], None),
