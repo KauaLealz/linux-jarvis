@@ -1,0 +1,4 @@
+# Checked false positives: sha256 digests of the voice models' tokens.txt (audio/models.py),
+# from the first commit, before the lines carried "gitleaks:allow".
+138949628f5bcb7ad3a3abd68a0b630006b3dbf3:src/linux_jarvis/audio/models.py:generic-api-key:53
+138949628f5bcb7ad3a3abd68a0b630006b3dbf3:src/linux_jarvis/audio/models.py:generic-api-key:68
