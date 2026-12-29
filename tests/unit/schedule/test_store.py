@@ -105,9 +105,10 @@ async def test_prefixes_are_not_special(sched: Schedule) -> None:
 async def test_missed_while_off_runs_at_boot(jpaths: Paths, bus: EventBus) -> None:
     first = Schedule(db=jpaths.schedule_db, bus=bus, backends=Backends(), notifier=FakeNotifier())
     first.start()
-    await first.add(when="in 1s", do="Remind the user to water the plants", repeat=None)
+    # 3 s, not 1: on a slow CI runner the job started (and was cancelled by stop) before it
+    await first.add(when="in 3s", do="Remind the user to water the plants", repeat=None)
     await first.stop()  # the PC goes off before it is due
-    await asyncio.sleep(2.2)
+    await asyncio.sleep(4.5)  # off past the due time, so the boot run is late
     notifier = FakeNotifier()
     rec = Recorder(bus)
     brain = FakeBrain("Water the plants.")

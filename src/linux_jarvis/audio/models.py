@@ -50,7 +50,7 @@ FILES: tuple[ModelFile, ...] = (
             ("encoder.int8.weights", "20ae5418d9d0a91e0ebe711d1c308dc01b63995aa7e46da42ab2b4e53106e98f"),
             ("decoder.int8.onnx", "0222a86147299d4dee90edf95b6d13827edb42ad8b7c9cf0b2582f030937c0b5"),
             ("joiner.int8.onnx", "cbd02f3696e9944970111fb439d9c3fd365a80374565f13f2b9c7007d253fc98"),
-            ("tokens.txt", "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d"),
+            ("tokens.txt", "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d"),  # gitleaks:allow
             ("ort.config", "50e7833bd35c72db4196a611dfa432ad0446a7c2fa06dbaa93b6d4ae2c864b14"),
         )
     ),
@@ -65,7 +65,7 @@ FILES: tuple[ModelFile, ...] = (
         )
         for name, digest in (
             ("pt_BR-faber-medium.onnx", "ee093c2dff254412682496508241ff50ade0cd356288cce1ee1617532fa9fd63"),
-            ("tokens.txt", "2619c1a9de1bcf928162f40c583caf39368cfd6b2340c7bcad51dc634411ec36"),
+            ("tokens.txt", "2619c1a9de1bcf928162f40c583caf39368cfd6b2340c7bcad51dc634411ec36"),  # gitleaks:allow
         )
     ),
 )
