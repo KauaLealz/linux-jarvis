@@ -6,11 +6,10 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
-import socket
 from collections.abc import Coroutine
 from typing import Any
 
-from linux_jarvis import errors
+from linux_jarvis import a11y, errors
 from linux_jarvis.desktop import atspi, launch, strings  # noqa: F401 - strings registers i18n
 from linux_jarvis.desktop.apps import AppStore
 from linux_jarvis.desktop.backend import DesktopImpl
@@ -30,22 +29,7 @@ async def a11y_bus_reachable(bus: SessionBus) -> bool:
     except Exception as exc:
         log.warning("accessibility bus unknown: %s", exc)
         return False
-    for part in str(address).split(";"):
-        kind, _, rest = part.partition(":")
-        params = dict(p.split("=", 1) for p in rest.split(",") if "=" in p)
-        target = params.get("path") or ("\0" + params["abstract"] if "abstract" in params else "")
-        if kind != "unix" or not target:
-            continue
-        sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        sock.settimeout(1.0)
-        try:
-            sock.connect(target)
-            return True
-        except OSError as exc:
-            log.warning("accessibility bus %s unreachable: %s", target, exc)
-        finally:
-            sock.close()
-    return False
+    return a11y.address_reachable(str(address))
 
 
 class DesktopService(Subsystem):

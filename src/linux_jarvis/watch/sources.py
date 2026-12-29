@@ -25,6 +25,8 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
+from linux_jarvis import a11y
+
 log = logging.getLogger(__name__)
 
 RECONNECT_AFTER = 30.0
@@ -209,6 +211,10 @@ class TypingListener:
         self._lock = threading.Lock()
 
     def start_in_glib(self) -> None:
+        if not a11y.reachable_sync():  # Atspi.init would abort the daemon (dbind-ERROR)
+            self.error = "the accessibility bus is unreachable"
+            log.info("typing detection not available: %s", self.error)
+            return
         try:
             import gi  # type: ignore[import-not-found]
 
