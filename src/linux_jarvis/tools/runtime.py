@@ -17,6 +17,7 @@ from __future__ import annotations
 import contextlib
 import contextvars
 import functools
+import inspect
 import logging
 from collections.abc import Awaitable, Callable, Iterator, Mapping
 from dataclasses import dataclass, replace
@@ -228,5 +229,8 @@ def tool(fn: Callable[..., Awaitable[ToolResult]]) -> Callable[..., Awaitable[An
             return [result.to_text(), Image(path=result.image)]
         return result.to_text()
 
+    # Python 3.13+ strips the docstring's indentation when compiling and 3.12 does not:
+    # the description Claude reads (and its 5000-character budget) must not depend on it.
+    as_text.__doc__ = inspect.cleandoc(fn.__doc__ or "")
     as_text.result = guarded  # type: ignore[attr-defined]
     return as_text

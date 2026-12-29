@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -11,13 +12,23 @@ import pytest
 
 SCRIPT = Path(__file__).resolve().parents[3] / "packaging/install.sh"
 STEP = re.compile(r"^\[(\d+)/11\] (.*)$")
+#: The script reads the host: gnome-extensions and the shell's and media keys' settings.
+#: A CI runner has none of them (the desktop job has GNOME, these run on a GNOME host).
+SCHEMAS = ("org.gnome.shell", "org.gnome.settings-daemon.plugins.media-keys")
+GNOME_HOST = shutil.which("gnome-extensions") is not None and all(
+    subprocess.run(["gsettings", "list-keys", s], capture_output=True, check=False).returncode == 0 for s in SCHEMAS
+)
 
 
 def dry_run(tmp_path: Path, *args: str, extra_env: dict[str, str] | None = None) -> str:
+    if not GNOME_HOST:
+        pytest.skip("needs a GNOME host: gnome-extensions and the shell's settings")
     home = tmp_path / "home"
     home.mkdir(exist_ok=True)
     env = {k: v for k, v in os.environ.items() if not k.startswith(("XDG_DATA", "XDG_CONFIG", "XDG_STATE", "JARVIS_"))}
     env["HOME"] = str(home)
+    # the session step 1 asks for, whatever session runs the tests (ssh, a terminal in CI)
+    env |= {"XDG_CURRENT_DESKTOP": "ubuntu:GNOME", "XDG_SESSION_TYPE": "wayland"}
     env.update(extra_env or {})
     out = subprocess.run(["bash", str(SCRIPT), "--dry-run", "--yes", *args], env=env, capture_output=True, text=True,
                          timeout=60, check=False)  # fmt: skip
