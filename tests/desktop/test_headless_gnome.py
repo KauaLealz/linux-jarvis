@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import shutil
 import statistics
 import time
 from collections.abc import AsyncIterator
@@ -245,6 +246,8 @@ async def test_new_app_is_asked_once_and_not_read_before(desk, jpaths) -> None:
 
 
 async def test_terminal_windows_refuse_act(desk) -> None:
+    if shutil.which("ptyxis") is None:
+        pytest.skip("no ptyxis here (Ubuntu 24.04 ships gnome-terminal)")
     proc = await asyncio.create_subprocess_exec("ptyxis", "--new-window")
     try:
         _impl, _host, windows = desk
