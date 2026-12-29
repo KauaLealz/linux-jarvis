@@ -1,0 +1,319 @@
+[
+ {
+  "name": "run",
+  "description": "Run a bash command line. It runs in a read-only box without network unless\nchanges=true (to write, install or use the network). Returns exit code and output.\nFind a file by its words: run localsearch search alone first; grep only if it finds nothing.",
+  "inputSchema": {
+   "properties": {
+    "command": {
+     "type": "string"
+    },
+    "changes": {
+     "default": false,
+     "type": "boolean"
+    },
+    "cwd": {
+     "default": "",
+     "type": "string"
+    },
+    "timeout": {
+     "default": 30,
+     "type": "integer"
+    }
+   },
+   "required": [
+    "command"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "terminal",
+  "description": "Terminals the user sees, for long tasks and Claude Code. open starts one (with\ncommand in cwd); send types command into id; read returns screen and state; close;\nlist. State changes arrive as events: never poll.",
+  "inputSchema": {
+   "properties": {
+    "action": {
+     "enum": [
+      "open",
+      "send",
+      "read",
+      "close",
+      "list"
+     ],
+     "type": "string"
+    },
+    "id": {
+     "default": "",
+     "type": "string"
+    },
+    "command": {
+     "default": "",
+     "type": "string"
+    },
+    "cwd": {
+     "default": "",
+     "type": "string"
+    }
+   },
+   "required": [
+    "action"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "open",
+  "description": "Open an app, website, file or folder, optionally with a given app. Prefer exact\nlinks (search, message, compose) to menus. Returns the new window's elements.",
+  "inputSchema": {
+   "properties": {
+    "target": {
+     "type": "string"
+    },
+    "app": {
+     "default": "",
+     "type": "string"
+    }
+   },
+   "required": [
+    "target"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "look",
+  "description": "Read a window (id or title part; default: active) as numbered visible elements,\nvalid until the next read. find filters by text. image=true returns a picture: only\nwhen elements are missing or the picture matters.",
+  "inputSchema": {
+   "properties": {
+    "window": {
+     "default": "",
+     "type": "string"
+    },
+    "find": {
+     "default": "",
+     "type": "string"
+    },
+    "image": {
+     "default": false,
+     "type": "boolean"
+    }
+   },
+   "type": "object"
+  }
+ },
+ {
+  "name": "act",
+  "description": "Do steps in a window with numbers from the last look; stops at the first failure\nand returns the new list if the window changed. Steps: {\"click\":n} {\"fill\":n,\"text\":s}\n{\"keys\":\"ctrl+s\"} {\"scroll\":n} {\"drag\":n,\"to\":m} {\"wait\":sec} {\"login\":true} (saved\nlogin for this site) {\"password\":\"copy|generate|save\"} (vault, this site; never shown)\n{\"at\":[x,y]} (on the last image).",
+  "inputSchema": {
+   "properties": {
+    "steps": {
+     "items": {
+      "additionalProperties": true,
+      "type": "object"
+     },
+     "type": "array"
+    },
+    "window": {
+     "default": "",
+     "type": "string"
+    }
+   },
+   "required": [
+    "steps"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "listen",
+  "description": "Transcribe an app's sound (a call, a video). start (default: the app playing\nnow); read: state and latest lines; stop. Never guess unnamed speakers.",
+  "inputSchema": {
+   "properties": {
+    "action": {
+     "default": "read",
+     "enum": [
+      "start",
+      "stop",
+      "read"
+     ],
+     "type": "string"
+    },
+    "app": {
+     "default": "",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ {
+  "name": "remember",
+  "description": "Save what matters later: a fact, the user's profile, a correction, an app or\nsite note, or a rule (asks the user). about: who or what it is about. Never\npasswords, codes, card or ID numbers.",
+  "inputSchema": {
+   "properties": {
+    "text": {
+     "type": "string"
+    },
+    "kind": {
+     "default": "fact",
+     "enum": [
+      "fact",
+      "profile",
+      "correction",
+      "app",
+      "rule"
+     ],
+     "type": "string"
+    },
+    "about": {
+     "default": "",
+     "type": "string"
+    }
+   },
+   "required": [
+    "text"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "recall",
+  "description": "Search memory (facts, profile, corrections, app notes, rules). Returns items\nwith id and date.",
+  "inputSchema": {
+   "properties": {
+    "query": {
+     "type": "string"
+    },
+    "kind": {
+     "default": "",
+     "type": "string"
+    },
+    "limit": {
+     "default": 6,
+     "type": "integer"
+    }
+   },
+   "required": [
+    "query"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "forget",
+  "description": "Forget one memory item by id (from recall).",
+  "inputSchema": {
+   "properties": {
+    "id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "recipe",
+  "description": "Tasks that worked before. run one with params; save steps (each {\"tool\":{args}},\nwith {param} placeholders) and the check proving it worked; list; show; delete.",
+  "inputSchema": {
+   "properties": {
+    "action": {
+     "enum": [
+      "run",
+      "save",
+      "list",
+      "show",
+      "delete"
+     ],
+     "type": "string"
+    },
+    "name": {
+     "default": "",
+     "type": "string"
+    },
+    "params": {
+     "anyOf": [
+      {
+       "additionalProperties": {
+        "type": "string"
+       },
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "steps": {
+     "anyOf": [
+      {
+       "items": {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "check": {
+     "anyOf": [
+      {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    }
+   },
+   "required": [
+    "action"
+   ],
+   "type": "object"
+  }
+ },
+ {
+  "name": "schedule",
+  "description": "Reminders and routines, instead of waiting. add: when (local ISO time or \"in 20m\"),\ndo (the request to run then, e.g. \"Remind the user to call Ana\"), optional repeat\n(daily, weekdays, weekly, cron). when \"after download\": do is the notice shown once the\nnext download finishes. list; cancel by id.",
+  "inputSchema": {
+   "properties": {
+    "action": {
+     "enum": [
+      "add",
+      "list",
+      "cancel"
+     ],
+     "type": "string"
+    },
+    "when": {
+     "default": "",
+     "type": "string"
+    },
+    "do": {
+     "default": "",
+     "type": "string"
+    },
+    "repeat": {
+     "default": "",
+     "type": "string"
+    },
+    "id": {
+     "default": "",
+     "type": "string"
+    }
+   },
+   "required": [
+    "action"
+   ],
+   "type": "object"
+  }
+ }
+]

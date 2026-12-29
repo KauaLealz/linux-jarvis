@@ -1,0 +1,18 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.pyright/
+*.egg-info/
+build/
+dist/
+.coverage
+htmlcov/
+# local secrets and runtime files never go in the repo
+.env
+*.sock
+*.db
+*.db-wal
+*.db-shm
+*.bak

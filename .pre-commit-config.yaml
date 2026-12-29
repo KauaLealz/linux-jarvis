@@ -1,0 +1,26 @@
+# Gate before any change (plan 2717): ruff, pyright, gitleaks, pip-audit.
+# Install with `pre-commit install` if you use pre-commit. Never bypass with --no-verify.
+repos:
+  - repo: local
+    hooks:
+      - id: ruff
+        name: ruff
+        entry: uv run ruff check
+        language: system
+        types: [python]
+      - id: ruff-format
+        name: ruff format
+        entry: uv run ruff format --check
+        language: system
+        types: [python]
+      - id: pyright
+        name: pyright
+        entry: uv run pyright
+        language: system
+        pass_filenames: false
+        types: [python]
+      - id: gitleaks
+        name: gitleaks
+        entry: bash -c 'if command -v gitleaks >/dev/null; then gitleaks protect --staged --redact; else echo "gitleaks not installed (sudo apt install gitleaks)"; fi'
+        language: system
+        pass_filenames: false

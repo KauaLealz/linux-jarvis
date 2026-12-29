@@ -1,0 +1,59 @@
+# Lets bubblewrap create the user namespace of the read-only box for `run`
+# (plan 2021-2040, installer step 3). Needed only on Ubuntu 24.04, where
+# kernel.apparmor_restrict_unprivileged_userns=1 and the apparmor package does not
+# enable a bwrap profile. Newer Ubuntu ships /etc/apparmor.d/bwrap-userns-restrict;
+# the installer prefers Ubuntu's own profile when it exists in extra-profiles.
+#
+# A copy of Ubuntu's bwrap-userns-restrict (apparmor 5.0, GPL-2.0), renamed so it can
+# never clash with Ubuntu's own, and with abi 4.0 (the apparmor of 24.04). bwrap gets
+# user namespaces; everything it starts is stacked with jarvis_unpriv_bwrap, which has
+# no capabilities. So bwrap cannot be used to get around the user namespace restriction,
+# which a plain "userns" grant to /usr/bin/bwrap would allow for every program.
+# Installed as /etc/apparmor.d/jarvis-bwrap; packaging/install.sh --remove deletes it.
+
+abi <abi/4.0>,
+
+include <tunables/global>
+
+profile jarvis_bwrap /usr/bin/bwrap flags=(attach_disconnected,mediate_deleted) {
+  allow capability,
+  allow file rwlkm /{**,},
+  allow network,
+  allow unix,
+  allow ptrace,
+  allow signal,
+  allow mqueue,
+  allow io_uring,
+  allow userns,
+  allow mount,
+  allow umount,
+  allow pivot_root,
+  allow dbus,
+
+  # Stacked like this because bwrap runs with no-new-privs.
+  allow pix /** -> &jarvis_bwrap//&jarvis_unpriv_bwrap,
+
+  include if exists <local/jarvis-bwrap>
+}
+
+# Strips capabilities inside the user namespace.
+profile jarvis_unpriv_bwrap flags=(attach_disconnected,mediate_deleted) {
+  allow file rwlkm /{**,},
+  allow network,
+  allow unix,
+  allow ptrace,
+  allow signal,
+  allow mqueue,
+  allow io_uring,
+  allow userns,
+  allow mount,
+  allow umount,
+  allow pivot_root,
+  allow dbus,
+
+  allow pix /** -> &jarvis_unpriv_bwrap,
+
+  audit deny capability,
+
+  include if exists <local/jarvis-unpriv-bwrap>
+}

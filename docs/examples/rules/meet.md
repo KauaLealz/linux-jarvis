@@ -1,0 +1,2 @@
+- Join with the microphone and camera off.
+- Nada de reunião na sexta à tarde.

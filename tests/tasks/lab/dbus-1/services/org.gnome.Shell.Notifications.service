@@ -1,0 +1,5 @@
+# Lab only (tests/tasks/notify.py): first in XDG_DATA_DIRS, this hides GNOME's notification
+# service, so org.freedesktop.Notifications stays free for the harness's stand-in.
+[D-BUS Service]
+Name=org.gnome.Shell.Notifications
+Exec=/bin/true

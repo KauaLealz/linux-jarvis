@@ -1,0 +1,17 @@
+# gitleaks: the default rules, plus the files that hold fake secrets on purpose.
+# The secret filters (memory and vault) carry the patterns they look for, and their tests
+# carry made-up tokens to prove the filters work. AGENTS.md: real secrets never live in
+# files, logs or tests, so a finding anywhere else is real until proven fake.
+title = "linux-jarvis"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "secret-filter patterns and the fake tokens that test them"
+paths = [
+  '''^src/linux_jarvis/(memory|integrations/vault)/filter\.py$''',
+  '''^tests/''',
+  '''^docs/dev/evidence/''',
+  '''^uv\.lock$''',
+]

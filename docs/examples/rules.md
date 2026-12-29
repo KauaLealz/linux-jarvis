@@ -1,0 +1,3 @@
+- Tasks live in Plane. Documents live in Outline.
+- After a meeting, save the notes in Outline and create the tasks in Plane.
+- Never book a meeting before 10:00.

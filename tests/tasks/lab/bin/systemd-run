@@ -1,0 +1,19 @@
+#!/bin/sh
+# Lab and --fake only (first in PATH there): stands in for `systemd-run --user`, which the lab
+# cannot reach (no systemd user manager on its private bus) and --fake must never reach (it
+# would open windows on your desktop). A scope (`--scope`, the tmux server) runs the command
+# right here; anything else (a terminal window, the tray) is not started: nobody looks there.
+scope=no
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --scope) scope=yes; shift ;;
+    --) shift; break ;;
+    -*) shift ;;
+    *) break ;;
+  esac
+done
+if [ "$scope" = yes ]; then
+  exec "$@"
+fi
+echo "lab: not started (no window in the lab): $*" >&2
+exit 0

@@ -1,0 +1,213 @@
+# Public pipeline (plan 2685-2733, K33).
+#   gate      ruff, ruff format, pyright, the brand check: before any change goes in
+#   tests     unit + contract + security + import boundaries, never the live desktop;
+#             includes the time regression of the stages that need no models (tests/unit/measure)
+#   secrets   gitleaks over the whole history
+#   audit     pip-audit over the exported uv.lock
+#   desktop   headless GNOME on Ubuntu 24.04 and 26.04, on desktop changes and every night
+#   audio     the voice pipeline on fixed recordings, on audio changes and every night
+# Nothing here uses a real microphone, speakers, Claude account or user session.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 3 * * *" # nightly: desktop job and a fresh pip-audit
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The venv must see Ubuntu's PyGObject and Atspi (pyproject.toml, [tool.uv]).
+  SYSTEM_PACKAGES: python3-gi gir1.2-atspi-2.0 gir1.2-ayatanaappindicator3-0.1 tmux bubblewrap pulseaudio-utils
+  LANG: en_US.UTF-8
+
+jobs:
+  gate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+      - name: System packages
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends $SYSTEM_PACKAGES
+      - name: Environment
+        run: |
+          uv venv --system-site-packages --python /usr/bin/python3
+          uv sync --frozen
+      - run: uv run ruff check
+      - run: uv run ruff format --check
+      - run: uv run pyright
+      - name: The name lives in brand.py
+        run: uv run python scripts/check_brand.py
+
+  tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+      - name: System packages
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends $SYSTEM_PACKAGES
+      - name: Environment
+        run: |
+          uv venv --system-site-packages --python /usr/bin/python3
+          uv sync --frozen
+      - name: Unit, contract and security tests
+        # tests/conftest.py gives every test its own JARVIS_HOME; desktop and audio tests
+        # have their own jobs below.
+        run: uv run pytest tests/unit tests/contract tests/security tests/test_import_boundaries.py -m "not desktop and not audio"
+
+  secrets:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0 # every commit, not only the last one
+      - uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_CONFIG: .gitleaks.toml
+          GITLEAKS_ENABLE_COMMENTS: "false"
+
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: pip-audit on uv.lock
+        # The venv uses system site packages, so audit the lock, not the venv
+        # (docs/dev/deviations.md, "pip-audit runs on the exported lock").
+        run: |
+          uv export --frozen --no-hashes --no-emit-project > "$RUNNER_TEMP/requirements.txt"
+          uvx pip-audit -r "$RUNNER_TEMP/requirements.txt" --no-deps --disable-pip
+
+  changes:
+    runs-on: ubuntu-24.04
+    outputs:
+      desktop: ${{ steps.diff.outputs.desktop }}
+      audio: ${{ steps.diff.outputs.audio }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ "$EVENT" = schedule ] || [ "$EVENT" = workflow_dispatch ]; then
+            printf 'desktop=true\naudio=true\n' >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            printf 'desktop=true\naudio=true\n' >> "$GITHUB_OUTPUT"; exit 0   # new branch or forced push: run both
+          fi
+          changed=$(git diff --name-only "$BASE" HEAD)
+          if grep -qE '^(src/linux_jarvis/(desktop|tools)/|tests/desktop/)' <<<"$changed"; then
+            echo "desktop=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "desktop=false" >> "$GITHUB_OUTPUT"
+          fi
+          if grep -qE '^(src/linux_jarvis/audio/|tests/audio/)' <<<"$changed"; then
+            echo "audio=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "audio=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  desktop:
+    # Headless GNOME Shell with a private session bus and an empty private system bus
+    # (tests/desktop/probe_headless_run.sh; docs/dev/libraries-desktop-audio.md section 15).
+    # Runs in Ubuntu containers so both releases are covered whatever runner images exist.
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true'
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        ubuntu: ["24.04", "26.04"]
+    container:
+      image: ubuntu:${{ matrix.ubuntu }}
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - name: System packages
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl git sudo locales \
+            dbus dbus-x11 gnome-shell at-spi2-core xdg-desktop-portal xdg-desktop-portal-gnome \
+            gnome-calculator gnome-text-editor ptyxis mesa-utils libgl1-mesa-dri \
+            python3 python3-gi gir1.2-atspi-2.0 $SYSTEM_PACKAGES
+          locale-gen en_US.UTF-8
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Environment
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          uv venv --system-site-packages --python /usr/bin/python3
+          uv sync --frozen
+      - name: Desktop tests in headless GNOME
+        env:
+          PROBE_HOME: ${{ runner.temp }}/gnome-home
+          LIBGL_ALWAYS_SOFTWARE: "1" # no GPU on the runner: llvmpipe
+        run: bash tests/desktop/probe_headless_run.sh .venv/bin/python -m pytest -m desktop tests/desktop -v
+      - name: Shell log
+        if: failure()
+        run: cat "${{ runner.temp }}/gnome-home/shell.log" || true
+
+  audio:
+    # The voice pipeline on fixed recordings (plan 2685-2733: the name, short commands,
+    # talking over, both languages). No microphone, no speakers: the tests read WAV files and
+    # play to miniaudio's NULL backend. The models are checked by sha256 (audio/models.py);
+    # the recordings come from tests/audio/make_fixtures.py (edge-tts and the local voice).
+    needs: changes
+    if: needs.changes.outputs.audio == 'true'
+    runs-on: ubuntu-24.04
+    env:
+      JARVIS_RESEARCH_CACHE: ${{ github.workspace }}/.audio-cache
+      JARVIS_AUDIO_FIXTURES: ${{ github.workspace }}/.audio-cache/fixtures
+      SHERPA: https://github.com/k2-fsa/sherpa-onnx/releases/download
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+      - name: System packages
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends $SYSTEM_PACKAGES
+      - name: Environment
+        run: |
+          uv venv --system-site-packages --python /usr/bin/python3
+          uv sync --frozen
+      - uses: actions/cache@v4
+        with:
+          path: .audio-cache
+          key: audio-${{ hashFiles('src/linux_jarvis/audio/models.py', 'tests/audio/make_fixtures.py') }}
+      - name: Models (the installer's list, packaging/install.sh step 8, plus the test voice)
+        run: |
+          c="$JARVIS_RESEARCH_CACHE"; mkdir -p "$c/models" "$c/tts"
+          get() { [ -e "$2" ] || curl -fsSL --retry 3 -o "$2" "$1"; }
+          get "$SHERPA/asr-models/silero_vad.onnx" "$c/models/silero_vad.onnx"
+          get https://github.com/livekit/livekit-wakeword/releases/download/v2.2.0/hey_jarvis.onnx "$c/models/hey_jarvis.onnx"
+          [ -d "$c/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8" ] || curl -fsSL --retry 3 "$SHERPA/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2" | tar -xj -C "$c"
+          for v in faber cadu; do
+            [ -d "$c/tts/vits-piper-pt_BR-$v-medium-int8" ] || curl -fsSL --retry 3 "$SHERPA/tts-models/vits-piper-pt_BR-$v-medium-int8.tar.bz2" | tar -xj -C "$c/tts"
+          done
+          # Every file the product loads is checked by test_model_files_match_their_sha256;
+          # the test voice (cadu) is checked here.
+          cd "$c/tts/vits-piper-pt_BR-cadu-medium-int8"
+          echo "47a0ac5b9a726d286f1fc42745ffbc990c2e1fe526995c2535cbddcfbe26fd6b  pt_BR-cadu-medium.onnx" | sha256sum -c
+          echo "e8a50ae0c75612d18cfcf3f90800dca79f961e3ed97f9574f3535194469187fd  tokens.txt" | sha256sum -c
+      - name: Recordings
+        run: |
+          [ -f "$JARVIS_AUDIO_FIXTURES/hey_jarvis_guy.wav" ] || uv run python tests/audio/make_fixtures.py
+          test -f "$JARVIS_AUDIO_FIXTURES/hey_jarvis_guy.wav"   # the tests skip without it: fail here instead
+      - name: Audio tests on the recordings
+        run: uv run pytest -m audio tests/audio -v

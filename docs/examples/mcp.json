@@ -1,0 +1,27 @@
+{
+  "mcpServers": {
+    "plane": {
+      "command": "uvx",
+      "args": ["plane-mcp-server", "stdio"],
+      "env": {
+        "PLANE_BASE_URL": "https://plane.example.com",
+        "PLANE_WORKSPACE_SLUG": "my-team",
+        "PLANE_API_KEY": "${PLANE_API_KEY}"
+      }
+    },
+    "outline": {
+      "type": "http",
+      "url": "https://outline.example.com/mcp",
+      "headers": {"Authorization": "Bearer ${OUTLINE_API_KEY}"}
+    },
+    "context7": {
+      "type": "http",
+      "url": "https://mcp.context7.com/mcp"
+    },
+    "old-server": {
+      "command": "npx",
+      "args": ["-y", "some-mcp-server"],
+      "disabled": true
+    }
+  }
+}
